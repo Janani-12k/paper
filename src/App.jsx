@@ -4,14 +4,18 @@ import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import HomePage from './pages/HomePage';
 import SearchPage from './pages/SearchPage';
-import PaperAnalysis from './pages/PaperAnalysis';
+// Removed PaperAnalysis
 import CitationGenerator from './pages/CitationGenerator';
 import PlagiarismCheck from './pages/PlagiarismCheck';
+import PlagiarismTemplate from './pages/PlagiarismTemplate.jsx';
 import GrammarCheck from './pages/GrammarCheck';
 import ManualReportGenerator from './pages/ManualReportGenerator.jsx';
-import ProjectTemplates from './pages/ProjectTemplates';
+// Removed ProjectTemplates
+import ChatGPT from './pages/ChatGPT.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import SignupPage from './pages/SignupPage.jsx';
 import LogoutPage from './pages/LogoutPage.jsx';
+import ProtectedRoute from './components/ProtectedRoute.jsx';
 
 function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -19,31 +23,66 @@ function App() {
   return (
     <Router>
       <div className="min-h-screen bg-gray-50">
-        <Header onMenuClick={() => setSidebarOpen(!sidebarOpen)} />
-        
-        <div className="flex">
-          <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+          <Header onMenuClick={() => setSidebarOpen(!sidebarOpen)} />
           
-          <main className={`flex-1 transition-all duration-300 ${sidebarOpen ? 'ml-64' : 'ml-0'}`}>
-            <div className="p-6">
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/search" element={<SearchPage />} />
-                <Route path="/analysis/:paperId" element={<PaperAnalysis />} />
-                <Route path="/analysis" element={<PaperAnalysis />} />
-                <Route path="/citations" element={<CitationGenerator />} />
-                <Route path="/plagiarism" element={<PlagiarismCheck />} />
-                <Route path="/grammar" element={<GrammarCheck />} />
-                <Route path="/manual-report" element={<ManualReportGenerator />} />
-                <Route path="/templates" element={<ProjectTemplates />} />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/logout" element={<LogoutPage />} />
-              </Routes>
-            </div>
-          </main>
+          <div className="flex">
+            <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+            
+            <main className="flex-1 transition-all duration-300 ml-0">
+              <div className="p-6">
+                <Routes>
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/signup" element={<SignupPage />} />
+                  <Route path="/logout" element={<LogoutPage />} />
+                  
+                  <Route path="/" element={
+                    <ProtectedRoute>
+                      <HomePage />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/search" element={
+                    <ProtectedRoute>
+                      <SearchPage />
+                    </ProtectedRoute>
+                  } />
+                  {/* Removed PaperAnalysis routes */}
+                  <Route path="/citations" element={
+                    <ProtectedRoute>
+                      <CitationGenerator />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/plagiarism" element={
+                    <ProtectedRoute>
+                      <PlagiarismCheck />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/plagiarism-template" element={
+                    <ProtectedRoute>
+                      <PlagiarismTemplate />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/grammar" element={
+                    <ProtectedRoute>
+                      <GrammarCheck />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/manual-report" element={
+                    <ProtectedRoute>
+                      <ManualReportGenerator />
+                    </ProtectedRoute>
+                  } />
+                  {/* Removed ProjectTemplates route */}
+                  <Route path="/chat" element={
+                    <ProtectedRoute>
+                      <ChatGPT />
+                    </ProtectedRoute>
+                  } />
+                </Routes>
+              </div>
+            </main>
+          </div>
         </div>
-      </div>
-    </Router>
+      </Router>
   );
 }
 

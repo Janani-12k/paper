@@ -1,24 +1,36 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
   Home, 
   Search, 
+  MessageSquare,
   FileText, 
   Quote, 
   Shield, 
   Edit3, 
   FileDown, 
-  Layers,
-  X
+  X,
+  LogOut
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const Sidebar = ({ isOpen, onClose }) => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { logout } = useAuth();
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      onClose();
+      navigate('/login');
+    } catch (error) {
+      console.error("Failed to log out", error);
+    }
+  };
 
   const navigation = [
     { name: 'Home', href: '/', icon: Home },
-    { name: 'Project Templates', href: '/templates', icon: Layers },
-    { name: 'Search Papers', href: '/search', icon: Search },
-    { name: 'Paper Analysis', href: '/analysis', icon: FileText },
+    { name: 'Research Assistant', href: '/chat', icon: MessageSquare },
     { name: 'Citation Generator', href: '/citations', icon: Quote },
     { name: 'Plagiarism Check', href: '/plagiarism', icon: Shield },
     { name: 'Grammar Check', href: '/grammar', icon: Edit3 },
@@ -27,31 +39,30 @@ const Sidebar = ({ isOpen, onClose }) => {
 
   return (
     <>
-      {/* Mobile overlay */}
+      {/* Overlay */}
       {isOpen && (
         <div 
-          className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
+          className="fixed inset-0 bg-black bg-opacity-50 z-40"
           onClick={onClose}
         />
       )}
 
       {/* Sidebar */}
       <div className={`
-        fixed top-0 left-0 h-full w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out z-50
+        fixed top-0 left-0 h-full w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out z-50 flex flex-col
         ${isOpen ? 'translate-x-0' : '-translate-x-full'}
-        lg:translate-x-0 lg:static lg:shadow-none
       `}>
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <h2 className="text-lg font-semibold text-gray-900">Navigation</h2>
           <button
             onClick={onClose}
-            className="lg:hidden p-1 rounded-lg hover:bg-gray-100"
+            className="p-1 rounded-lg hover:bg-gray-100"
           >
             <X className="h-5 w-5 text-gray-600" />
           </button>
         </div>
 
-        <nav className="mt-6">
+        <nav className="mt-6 flex-1 overflow-y-auto">
           <div className="px-3 space-y-1">
             {navigation.map((item) => {
               const isActive = location.pathname === item.href || 
@@ -81,11 +92,15 @@ const Sidebar = ({ isOpen, onClose }) => {
           </div>
         </nav>
 
-        <div className="absolute bottom-0 left-0 right-0 p-6 border-t border-gray-200">
-          <div className="text-xs text-gray-500">
-            <p className="font-medium">PaperVista v1.0</p>
-            <p>AI-Powered Research Assistant</p>
-          </div>
+        {/* Sign Out Button */}
+        <div className="p-4 border-t border-gray-200">
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center px-3 py-2 text-sm font-medium rounded-lg text-red-600 hover:bg-red-50 transition-colors duration-200"
+          >
+            <LogOut className="mr-3 h-5 w-5" />
+            Sign Out
+          </button>
         </div>
       </div>
     </>

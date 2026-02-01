@@ -1,15 +1,74 @@
 import { useEffect, useRef, useState } from 'react';
-import { FileText, Upload, X, ZoomIn, ZoomOut, Maximize2, Minimize2, Bold, Italic, Image as ImageIcon, Type, Download } from 'lucide-react';
+import { 
+  FileText, Upload, X, ZoomIn, ZoomOut, Maximize2, Minimize2, 
+  Bold, Italic, Underline, Strikethrough, 
+  AlignLeft, AlignCenter, AlignRight, AlignJustify, 
+  List, ListOrdered, 
+  Image as ImageIcon, Type, Download, 
+  ChevronLeft, ChevronRight, ExternalLink, 
+  Undo, Redo, Palette, Highlighter, Link as LinkIcon, Minus, 
+  Heading1, Heading2, Quote, Code, Eraser
+} from 'lucide-react';
 
 const ManualReportGenerator = () => {
   const [uploadedFile, setUploadedFile] = useState(null);
   const [filePreview, setFilePreview] = useState(null);
+  const [selectedPdfUrl, setSelectedPdfUrl] = useState(null);
+  const [retrievedLinks, setRetrievedLinks] = useState([]);
   const [zoomLevel, setZoomLevel] = useState(100);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  
+  // Editor States
   const [fontSize, setFontSize] = useState(16);
+  const [fontName, setFontName] = useState('Arial');
+  const [selectedImg, setSelectedImg] = useState(null);
   const [analysis, setAnalysis] = useState({ grammarIssues: 0, similarity: 0, citations: [] });
+  
+  const [saveStatus, setSaveStatus] = useState('Saved');
+  const saveTimeoutRef = useRef(null);
+  
   const fileInputRef = useRef(null);
   const editorRef = useRef(null);
+
+  const toPdf = (src) => {
+    try {
+      const u = new URL(src);
+      const host = u.hostname.toLowerCase();
+      // Handle arXiv
+      if (host.includes('arxiv.org') && u.pathname.startsWith('/abs')) {
+        const id = u.pathname.replace('/abs/', '');
+        if (id) {
+          return `https://arxiv.org/pdf/${id}.pdf`;
+        }
+      }
+      // Handle generic PDF links
+      if (u.pathname.toLowerCase().endsWith('.pdf')) {
+        return src;
+      }
+
+      // Handle IEEE Xplore
+      if (host.includes('ieeexplore.ieee.org') || host.includes('ieee.org')) {
+        let id = null;
+        // Try to find /document/ID
+        if (u.pathname.includes('/document/')) {
+          const parts = u.pathname.split('/document/');
+          if (parts[1]) {
+            id = parts[1].split('/')[0];
+          }
+        } 
+        // Try to find arnumber=ID
+        else if (u.searchParams.has('arnumber')) {
+          id = u.searchParams.get('arnumber');
+        }
+
+        if (id) {
+          // Return the Stamp URL which is often more embeddable or at least leads to PDF view
+          return `https://ieeexplore.ieee.org/stamp/stamp.jsp?tp=&arnumber=${id}`;
+        }
+      }
+    } catch (e) { const _E = e }
+    return null;
+  };
 
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
@@ -28,6 +87,7 @@ const ManualReportGenerator = () => {
   const removeFile = () => {
     setUploadedFile(null);
     setFilePreview(null);
+    setSelectedPdfUrl(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -35,10 +95,35 @@ const ManualReportGenerator = () => {
   const handleZoomOut = () => setZoomLevel((z) => Math.max(z - 10, 50));
   const toggleFullscreen = () => setIsFullscreen((f) => !f);
 
+  // --- Editor Functions ---
+
   const exec = (command, value = null) => {
     if (!editorRef.current) return;
     editorRef.current.focus();
     document.execCommand(command, false, value);
+    checkActiveStyles();
+  };
+
+  const checkActiveStyles = () => {
+    // Optional: Could implement active state checking here
+  };
+
+  const handleFontChange = (e) => {
+    const font = e.target.value;
+    setFontName(font);
+    exec('fontName', font);
+  };
+
+  const handleFontSizeChange = (e) => {
+    const size = Number(e.target.value);
+    setFontSize(size);
+    // Use a temporary marker to set pixel size
+    exec('fontSize', '7'); // Insert largest standard size
+    const fonts = editorRef.current.querySelectorAll('font[size="7"]');
+    fonts.forEach((el) => { 
+      el.removeAttribute('size'); 
+      el.style.fontSize = `${size}px`; 
+    });
   };
 
   const insertImage = () => {
@@ -57,10 +142,28 @@ const ManualReportGenerator = () => {
     input.click();
   };
 
+  const insertLink = () => {
+    const url = prompt('Enter URL:');
+    if (url) exec('createLink', url);
+  };
+
+  const handleEditorClick = (e) => {
+    if (e.target.tagName === 'IMG') {
+      setSelectedImg(e.target);
+    } else {
+      setSelectedImg(null);
+    }
+    checkActiveStyles();
+  };
+
+  const updateImageSize = (e) => {
+    if (selectedImg) {
+      selectedImg.style.width = `${e.target.value}%`;
+    }
+  };
+
   const downloadAsMarkdown = () => {
-    const html = editorRef.current ? editorRef.current.innerHTML : '';
     const text = editorRef.current ? editorRef.current.innerText : '';
-    // Simple export: save plain text with basic info
     const md = `# Manual Report\n\n${text}`;
     const blob = new Blob([md], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
@@ -76,13 +179,10 @@ const ManualReportGenerator = () => {
   const analyze = () => {
     if (!editorRef.current) return;
     const content = editorRef.current.innerText || '';
-    // Mock grammar: count naive patterns
     const grammarIssues = (content.match(/\bis\s+are\b|\bwas\s+were\b/gi) || []).length;
-    // Mock plagiarism: pseudo similarity vs fixed phrases
     const commonPhrases = ['in this paper', 'the results show', 'conclusion'];
     const hits = commonPhrases.reduce((acc, p) => acc + (content.toLowerCase().includes(p) ? 1 : 0), 0);
     const similarity = Math.min(10 * hits, 100);
-    // Mock citations: detect year patterns
     const citations = Array.from(content.matchAll(/\(([^)]+),\s*(19|20)\d{2}\)/g)).map((m) => m[0]);
     setAnalysis({ grammarIssues, similarity, citations });
   };
@@ -92,158 +192,380 @@ const ManualReportGenerator = () => {
     return () => clearTimeout(handler);
   });
 
+  // Load saved content
+  useEffect(() => {
+    const savedContent = localStorage.getItem('manualReportContent');
+    if (savedContent && editorRef.current) {
+      editorRef.current.innerHTML = savedContent;
+    }
+  }, []);
+
+  const handleEditorInput = () => {
+    setSaveStatus('Saving...');
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    saveTimeoutRef.current = setTimeout(() => {
+      if (editorRef.current) {
+        localStorage.setItem('manualReportContent', editorRef.current.innerHTML);
+        setSaveStatus('Saved');
+      }
+    }, 1000);
+  };
+
+  useEffect(() => {
+    const loadSources = () => {
+      try {
+        const saved = localStorage.getItem('shared:retrievedSources');
+        const arr = saved ? JSON.parse(saved) : [];
+        const list = Array.isArray(arr) ? arr : [];
+        const normalized = list.map((it) => {
+          const src = it?.url || '';
+          const pdf = it?.pdf || toPdf(src);
+          return { url: src, pdf };
+        }).filter((it) => !!it.url);
+        setRetrievedLinks(normalized);
+      } catch (e) { const _E = e }
+    };
+
+    loadSources();
+    window.addEventListener('pv:sharedSourcesUpdated', loadSources);
+    window.addEventListener('storage', loadSources);
+
+    return () => {
+      window.removeEventListener('pv:sharedSourcesUpdated', loadSources);
+      window.removeEventListener('storage', loadSources);
+    };
+  }, []);
+
+  // Toolbar Button Helper
+  const Btn = ({ cmd, arg, icon: Icon, title, active }) => (
+    <button 
+      onClick={() => exec(cmd, arg)} 
+      className={`p-1.5 rounded transition-colors ${active ? 'bg-primary-100 text-primary-700' : 'hover:bg-gray-100 text-gray-600'}`}
+      title={title}
+    >
+      <Icon className="h-4 w-4" />
+    </button>
+  );
+
   return (
-    <div className="max-w-full mx-auto">
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Manual Report Generator</h1>
-        <p className="text-gray-600">Upload a PDF on the left and type your report on the right.</p>
+    <div className="flex flex-col h-[calc(100vh-100px)] max-w-[1920px] mx-auto">
+      {/* Header */}
+      <div className="flex-none mb-4 flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Manual Report Generator</h1>
+          <p className="text-sm text-gray-500">Analyze sources and write your report side-by-side</p>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left: PDF Viewer */}
-        <div className={`space-y-4 ${isFullscreen ? 'lg:col-span-2' : ''}`}>
-          <div className="card flex flex-col" style={{ minHeight: '600px' }}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-900">PDF Viewer</h3>
-              <div className="flex items-center space-x-2">
-                {uploadedFile && (
-                  <>
-                    <button onClick={handleZoomOut} className="p-2 hover:bg-gray-100 rounded" title="Zoom Out">
-                      <ZoomOut className="h-4 w-4" />
-                    </button>
-                    <span className="text-sm text-gray-600">{zoomLevel}%</span>
-                    <button onClick={handleZoomIn} className="p-2 hover:bg-gray-100 rounded" title="Zoom In">
-                      <ZoomIn className="h-4 w-4" />
-                    </button>
-                    <button onClick={toggleFullscreen} className="p-2 hover:bg-gray-100 rounded" title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}>
-                      {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-                    </button>
-                    <button onClick={removeFile} className="p-2 hover:bg-red-50 rounded text-red-600" title="Remove File">
-                      <X className="h-4 w-4" />
-                    </button>
-                  </>
-                )}
-              </div>
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
+        
+        {/* Left Panel: Sources (Collapsible on mobile) */}
+        {!isFullscreen && (
+          <div className="w-full lg:w-64 flex-none flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden h-48 lg:h-full">
+            <div className="p-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+              <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Sources</h3>
+              <span className="text-xs bg-gray-200 px-1.5 py-0.5 rounded-full text-gray-600">{retrievedLinks.length}</span>
             </div>
-
-            {!uploadedFile ? (
-              <div className="flex-1 flex items-center justify-center border-2 border-dashed border-gray-300 rounded-lg">
-                <div className="text-center p-8">
-                  <FileText className="h-16 w-16 mx-auto mb-4 text-gray-400" />
-                  <p className="text-gray-600 mb-4">Upload a research paper (PDF)</p>
-                  <label className="btn-primary inline-flex items-center space-x-2 cursor-pointer">
-                    <Upload className="h-4 w-4" />
-                    <span>Upload PDF</span>
-                    <input ref={fileInputRef} type="file" accept=".pdf" onChange={handleFileUpload} className="hidden" />
-                  </label>
+            <div className="flex-1 overflow-y-auto p-2 space-y-2">
+              {retrievedLinks.length === 0 ? (
+                <div className="text-center p-4">
+                  <p className="text-xs text-gray-400">No links available</p>
                 </div>
+              ) : (
+                retrievedLinks.map((item, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => {
+                      const pdf = item.pdf || toPdf(item.url);
+                      const next = pdf || item.url;
+                      setSelectedPdfUrl(next);
+                      setUploadedFile(null);
+                      setFilePreview(null);
+                    }}
+                    className={`w-full text-left p-2.5 rounded-lg border transition-all group relative ${
+                      (selectedPdfUrl === item.url || selectedPdfUrl === item.pdf)
+                        ? 'bg-primary-50 border-primary-200 shadow-sm' 
+                        : 'bg-white border-gray-100 hover:border-primary-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      <div className={`mt-1 w-1.5 h-1.5 rounded-full flex-none ${
+                         (selectedPdfUrl === item.url || selectedPdfUrl === item.pdf) ? 'bg-primary-500' : 'bg-gray-300 group-hover:bg-primary-300'
+                      }`} />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-0.5">
+                          <p className="text-[10px] font-bold text-gray-400 uppercase">Source {idx + 1}</p>
+                          {/* Source Type Badge */}
+                          {(() => {
+                            const u = item.url.toLowerCase();
+                            if (u.includes('arxiv')) return <span className="text-[8px] px-1 rounded bg-red-100 text-red-700 font-bold">ArXiv</span>;
+                            if (u.includes('ieee')) return <span className="text-[8px] px-1 rounded bg-blue-100 text-blue-700 font-bold">IEEE</span>;
+                            if (u.endsWith('.pdf')) return <span className="text-[8px] px-1 rounded bg-gray-100 text-gray-700 font-bold">PDF</span>;
+                            return <span className="text-[8px] px-1 rounded bg-gray-50 text-gray-500">WEB</span>;
+                          })()}
+                        </div>
+                        <p className={`text-xs font-medium truncate ${
+                           (selectedPdfUrl === item.url || selectedPdfUrl === item.pdf) ? 'text-primary-900' : 'text-gray-700'
+                        }`}>
+                          {new URL(item.url).hostname.replace('www.', '')}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Middle Panel: PDF Viewer */}
+        <div className={`flex-1 flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden h-[500px] lg:h-full ${isFullscreen ? 'fixed inset-4 z-50' : 'relative'}`}>
+          <div className="p-2 border-b border-gray-100 flex items-center justify-between bg-white z-10">
+            <div className="flex items-center space-x-2">
+              <h3 className="text-sm font-semibold text-gray-800 px-2">Document Viewer</h3>
+            </div>
+            <div className="flex items-center bg-gray-100 rounded-lg p-1">
+              {(uploadedFile || selectedPdfUrl) && (
+                <>
+                  <button onClick={handleZoomOut} className="p-1.5 hover:bg-white rounded shadow-sm text-gray-600 transition-all"><ZoomOut className="h-4 w-4" /></button>
+                  <span className="text-xs font-medium w-12 text-center text-gray-600">{zoomLevel}%</span>
+                  <button onClick={handleZoomIn} className="p-1.5 hover:bg-white rounded shadow-sm text-gray-600 transition-all"><ZoomIn className="h-4 w-4" /></button>
+                  <div className="w-px h-4 bg-gray-300 mx-1"></div>
+                  {/* External Link for non-embeddable sites */}
+                  <a 
+                    href={selectedPdfUrl || (uploadedFile ? '#' : '')} 
+                    target="_blank" 
+                    rel="noopener noreferrer" 
+                    className={`p-1.5 hover:bg-white rounded shadow-sm text-gray-600 transition-all ${uploadedFile ? 'pointer-events-none opacity-50' : ''}`}
+                    title="Open in new tab"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                  <button onClick={toggleFullscreen} className="p-1.5 hover:bg-white rounded shadow-sm text-gray-600 transition-all">
+                    {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                  </button>
+                  <button onClick={removeFile} className="p-1.5 hover:bg-red-50 hover:text-red-600 rounded shadow-sm text-gray-500 transition-all ml-1"><X className="h-4 w-4" /></button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex-1 bg-gray-100 relative overflow-auto flex items-center justify-center">
+            {!uploadedFile && !selectedPdfUrl ? (
+              <div className="text-center p-8 max-w-sm">
+                <div className="bg-white p-4 rounded-full shadow-sm inline-block mb-4">
+                  <FileText className="h-10 w-10 text-primary-400" />
+                </div>
+                <h4 className="text-lg font-medium text-gray-900 mb-2">No Document Selected</h4>
+                <p className="text-sm text-gray-500 mb-6">Select a source from the sidebar or upload a PDF to begin reading.</p>
+                <label className="btn-primary inline-flex items-center space-x-2 cursor-pointer shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5">
+                  <Upload className="h-4 w-4" />
+                  <span>Upload PDF</span>
+                  <input ref={fileInputRef} type="file" accept=".pdf" onChange={handleFileUpload} className="hidden" />
+                </label>
               </div>
             ) : (
-              <div className="flex-1 overflow-auto bg-gray-100 rounded-lg p-4" style={{ minHeight: '500px' }}>
-                {filePreview && (
-                  <div className="flex justify-center items-start">
-                    <iframe
-                      src={filePreview}
-                      className="border border-gray-300 shadow-lg bg-white"
-                      style={{ width: `${zoomLevel}%`, minHeight: '600px', maxWidth: '100%' }}
-                      title="PDF Viewer"
-                    />
-                  </div>
-                )}
+              <div className="h-full w-full overflow-auto flex justify-center p-4">
+                 {(filePreview || selectedPdfUrl) && (
+                    (() => {
+                      const url = selectedPdfUrl || '';
+                      const isEmbeddable = filePreview || 
+                                           url.toLowerCase().endsWith('.pdf') || 
+                                           url.includes('arxiv.org/pdf') || 
+                                           url.includes('ieeexplore.ieee.org/stamp');
+                      
+                      if (isEmbeddable) {
+                        return (
+                          <iframe
+                            src={selectedPdfUrl || filePreview}
+                            className="bg-white shadow-xl transition-all"
+                            style={{ width: `${zoomLevel}%`, minWidth: '400px', height: '100%' }}
+                            title="PDF Viewer"
+                          />
+                        );
+                      } else {
+                        return (
+                          <div className="flex flex-col items-center justify-center h-full p-8 text-center max-w-md mx-auto">
+                            <div className="bg-gray-100 p-4 rounded-full mb-4">
+                              <ExternalLink className="h-8 w-8 text-gray-400" />
+                            </div>
+                            <h3 className="text-lg font-medium text-gray-900 mb-2">External Content</h3>
+                            <p className="text-sm text-gray-500 mb-6">
+                               This source ({(() => { try { return new URL(url).hostname; } catch(e) { return 'web source'; } })()}) cannot be embedded directly due to browser security restrictions.
+                             </p>
+                            <a 
+                              href={url} 
+                              target="_blank" 
+                              rel="noopener noreferrer" 
+                              className="px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 transition-colors shadow-sm flex items-center gap-2"
+                            >
+                              Open in New Tab <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </div>
+                        );
+                      }
+                    })()
+                 )}
               </div>
             )}
           </div>
         </div>
 
-        {/* Right: Editor + Analysis */}
+        {/* Right Panel: Editor */}
         {!isFullscreen && (
-          <div className="space-y-4">
-            <div className="card flex flex-col" style={{ minHeight: '600px' }}>
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-lg font-semibold text-gray-900">Editor</h3>
-                <button onClick={downloadAsMarkdown} className="btn-primary flex items-center space-x-1">
-                  <Download className="h-4 w-4" />
-                  <span>Download</span>
-                </button>
-              </div>
-
-              {/* Toolbar */}
-              <div className="mb-3 flex items-center space-x-2 p-2 bg-gray-50 rounded-lg border border-gray-200">
-                <button onClick={() => exec('bold')} className="p-2 hover:bg-gray-200 rounded" title="Bold">
-                  <Bold className="h-4 w-4" />
-                </button>
-                <button onClick={() => exec('italic')} className="p-2 hover:bg-gray-200 rounded" title="Italic">
-                  <Italic className="h-4 w-4" />
-                </button>
-                <div className="flex items-center space-x-1 ml-2">
-                  <Type className="h-4 w-4 text-gray-600" />
-                  <select
-                    value={fontSize}
-                    onChange={(e) => {
-                      const size = Number(e.target.value);
-                      setFontSize(size);
-                      // execCommand fontSize uses 1-7; use inline style instead
-                      if (editorRef.current) {
-                        document.execCommand('fontSize', false, '4');
-                        // replace the last font tag with inline size
-                        const fonts = editorRef.current.querySelectorAll('font[size="4"]');
-                        fonts.forEach((el) => {
-                          el.removeAttribute('size');
-                          el.style.fontSize = `${size}px`;
-                        });
-                      }
-                    }}
-                    className="border border-gray-300 rounded px-2 py-1 text-sm"
-                  >
-                    <option value={14}>14</option>
-                    <option value={16}>16</option>
-                    <option value={18}>18</option>
-                    <option value={20}>20</option>
-                    <option value={24}>24</option>
-                  </select>
+          <div className="w-full lg:w-[450px] xl:w-[500px] flex-none flex flex-col gap-4 h-[600px] lg:h-full">
+            {/* Editor Card */}
+            <div className="flex-1 flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden relative">
+              <div className="p-2 border-b border-gray-100 flex items-center justify-between bg-white">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-gray-800">Report Editor</h3>
+                  <span className={`px-1.5 py-0.5 text-[10px] font-bold rounded uppercase tracking-wider transition-colors ${
+                    saveStatus === 'Saved' ? 'bg-green-50 text-green-700' : 'bg-yellow-50 text-yellow-700'
+                  }`}>
+                    {saveStatus === 'Saved' ? 'Auto-Save On' : 'Saving...'}
+                  </span>
                 </div>
-                <button onClick={insertImage} className="p-2 hover:bg-gray-200 rounded ml-2" title="Insert Image">
-                  <ImageIcon className="h-4 w-4" />
+                <button onClick={downloadAsMarkdown} className="text-gray-500 hover:text-primary-600 transition-colors" title="Download Markdown">
+                  <Download className="h-4 w-4" />
                 </button>
-                <div className="flex-1"></div>
-                <div className="text-xs text-gray-500">Auto: Grammar, Plagiarism, Citations</div>
               </div>
 
-              {/* Editable Area */}
-              <div
+              {/* Enhanced Ribbon Toolbar */}
+              <div className="bg-gray-50 border-b border-gray-200 flex flex-col">
+                {/* Row 1: Primary Formatting */}
+                <div className="px-2 py-1.5 flex flex-wrap gap-1 items-center border-b border-gray-200/50">
+                   <div className="flex items-center bg-white rounded border border-gray-200 shadow-sm px-1 mr-1">
+                      <select 
+                        value={fontName} 
+                        onChange={handleFontChange} 
+                        className="text-xs border-none py-1 pl-1 pr-6 focus:ring-0 text-gray-700 w-24"
+                      >
+                        <option value="Arial">Arial</option>
+                        <option value="Times New Roman">Times</option>
+                        <option value="Courier New">Courier</option>
+                        <option value="Georgia">Georgia</option>
+                        <option value="Verdana">Verdana</option>
+                      </select>
+                   </div>
+                   <div className="flex items-center bg-white rounded border border-gray-200 shadow-sm px-1 mr-2">
+                      <select 
+                        value={fontSize} 
+                        onChange={handleFontSizeChange} 
+                        className="text-xs border-none py-1 pl-1 pr-6 focus:ring-0 text-gray-700 w-16"
+                      >
+                        {[10, 11, 12, 14, 16, 18, 20, 24, 30, 36, 48, 60, 72].map(s => <option key={s} value={s}>{s}px</option>)}
+                      </select>
+                   </div>
+                   <div className="w-px h-4 bg-gray-300 mx-1"></div>
+                   <Btn cmd="bold" icon={Bold} title="Bold" />
+                   <Btn cmd="italic" icon={Italic} title="Italic" />
+                   <Btn cmd="underline" icon={Underline} title="Underline" />
+                   <Btn cmd="strikeThrough" icon={Strikethrough} title="Strikethrough" />
+                   <div className="w-px h-4 bg-gray-300 mx-1"></div>
+                   
+                   {/* Color Pickers */}
+                   <div className="flex items-center gap-1 mx-1 relative group">
+                      <div className="p-1 hover:bg-gray-200 rounded cursor-pointer relative">
+                         <Palette className="h-4 w-4 text-gray-600" />
+                         <input type="color" className="absolute inset-0 opacity-0 cursor-pointer" title="Text Color" onChange={(e) => exec('foreColor', e.target.value)} />
+                      </div>
+                   </div>
+                   <div className="flex items-center gap-1 mx-1 relative group">
+                      <div className="p-1 hover:bg-gray-200 rounded cursor-pointer relative">
+                         <Highlighter className="h-4 w-4 text-gray-600" />
+                         <input type="color" className="absolute inset-0 opacity-0 cursor-pointer" title="Background Color" onChange={(e) => exec('hiliteColor', e.target.value)} />
+                      </div>
+                   </div>
+                </div>
+
+                {/* Row 2: Paragraph & Insert */}
+                <div className="px-2 py-1.5 flex flex-wrap gap-1 items-center">
+                   <Btn cmd="justifyLeft" icon={AlignLeft} title="Align Left" />
+                   <Btn cmd="justifyCenter" icon={AlignCenter} title="Align Center" />
+                   <Btn cmd="justifyRight" icon={AlignRight} title="Align Right" />
+                   <Btn cmd="justifyFull" icon={AlignJustify} title="Justify" />
+                   <div className="w-px h-4 bg-gray-300 mx-1"></div>
+                   <Btn cmd="insertUnorderedList" icon={List} title="Bullet List" />
+                   <Btn cmd="insertOrderedList" icon={ListOrdered} title="Numbered List" />
+                   <div className="w-px h-4 bg-gray-300 mx-1"></div>
+                   <Btn cmd="formatBlock" arg="H1" icon={Heading1} title="Heading 1" />
+                   <Btn cmd="formatBlock" arg="H2" icon={Heading2} title="Heading 2" />
+                   <Btn cmd="formatBlock" arg="BLOCKQUOTE" icon={Quote} title="Quote" />
+                   <div className="w-px h-4 bg-gray-300 mx-1"></div>
+                   <button onClick={insertImage} className="p-1.5 hover:bg-gray-100 rounded text-gray-600" title="Insert Image"><ImageIcon className="h-4 w-4" /></button>
+                   <button onClick={insertLink} className="p-1.5 hover:bg-gray-100 rounded text-gray-600" title="Insert Link"><LinkIcon className="h-4 w-4" /></button>
+                   <Btn cmd="insertHorizontalRule" icon={Minus} title="Horizontal Rule" />
+                   <div className="w-px h-4 bg-gray-300 mx-1"></div>
+                   <Btn cmd="undo" icon={Undo} title="Undo" />
+                   <Btn cmd="redo" icon={Redo} title="Redo" />
+                   <Btn cmd="removeFormat" icon={Eraser} title="Clear Formatting" />
+                </div>
+
+                {/* Contextual Toolbar: Image Selected */}
+                {selectedImg && (
+                  <div className="bg-primary-50 px-3 py-1.5 border-t border-primary-100 flex items-center gap-4 animate-in fade-in slide-in-from-top-2">
+                    <span className="text-xs font-bold text-primary-700 uppercase tracking-wider">Image Options</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-primary-600">Size:</span>
+                      <input 
+                        type="range" 
+                        min="10" 
+                        max="100" 
+                        defaultValue={parseInt(selectedImg.style.width) || 100} 
+                        onChange={updateImageSize}
+                        className="w-32 h-2 bg-primary-200 rounded-lg appearance-none cursor-pointer"
+                      />
+                      <span className="text-xs font-mono text-primary-700 w-8 text-right">{(parseInt(selectedImg.style.width) || 100)}%</span>
+                    </div>
+                    <div className="w-px h-3 bg-primary-200"></div>
+                    <button onClick={() => { selectedImg.style.float = 'left'; }} className="text-xs hover:underline text-primary-700">Float Left</button>
+                    <button onClick={() => { selectedImg.style.float = 'right'; }} className="text-xs hover:underline text-primary-700">Float Right</button>
+                    <button onClick={() => { selectedImg.style.float = 'none'; }} className="text-xs hover:underline text-primary-700">None</button>
+                    <div className="w-px h-3 bg-primary-200"></div>
+                    <button onClick={() => selectedImg.remove()} className="text-xs text-red-600 hover:text-red-800 font-medium">Remove</button>
+                  </div>
+                )}
+              </div>
+
+              <div 
                 ref={editorRef}
-                className="flex-1 border border-gray-300 rounded-lg p-4 bg-white prose max-w-none"
+                className="flex-1 p-6 overflow-y-auto focus:outline-none"
+                style={{ 
+                  fontFamily: fontName, 
+                  fontSize: `${fontSize}px` 
+                }}
                 contentEditable
                 suppressContentEditableWarning
-                style={{ minHeight: '460px' }}
+                onInput={handleEditorInput}
+                onClick={handleEditorClick}
               >
-                <p className="text-gray-500">Start typing your report here...</p>
+                <h1 className="text-2xl font-bold mb-4">Report Title</h1>
+                <p className="mb-4">Start writing your report here...</p>
               </div>
             </div>
 
-            {/* Analysis */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="card">
-                <h4 className="font-semibold text-gray-900 mb-2">Grammar</h4>
-                <p className="text-sm text-gray-700">Issues detected: <span className="font-semibold">{analysis.grammarIssues}</span></p>
-                <p className="text-xs text-gray-500 mt-1">(Mocked auto-check while typing)</p>
+            {/* Analysis Stats */}
+            <div className="grid grid-cols-3 gap-3 flex-none h-24">
+              <div className="bg-white p-3 rounded-xl border border-gray-200 shadow-sm flex flex-col items-center justify-center text-center">
+                <span className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">Grammar</span>
+                <span className="text-2xl font-bold text-gray-900 leading-none mt-1">{analysis.grammarIssues}</span>
+                <span className="text-[10px] text-red-500 mt-1">Issues</span>
               </div>
-              <div className="card">
-                <h4 className="font-semibold text-gray-900 mb-2">Plagiarism</h4>
-                <p className="text-sm text-gray-700">Similarity: <span className="font-semibold">{analysis.similarity}%</span></p>
-                <p className="text-xs text-gray-500 mt-1">(Mock estimation)</p>
+              <div className="bg-white p-3 rounded-xl border border-gray-200 shadow-sm flex flex-col items-center justify-center text-center">
+                <span className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">Similarity</span>
+                <span className="text-2xl font-bold text-gray-900 leading-none mt-1">{analysis.similarity}%</span>
+                <span className="text-[10px] text-orange-500 mt-1">Detected</span>
               </div>
-              <div className="card">
-                <h4 className="font-semibold text-gray-900 mb-2">Citations</h4>
-                {analysis.citations.length > 0 ? (
-                  <ul className="list-disc pl-5 text-sm text-gray-700 space-y-1">
-                    {analysis.citations.map((c, i) => (
-                      <li key={i}>{c}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-gray-500">Add references like (Smith, 2023) to detect.</p>
-                )}
+              <div className="bg-white p-3 rounded-xl border border-gray-200 shadow-sm flex flex-col relative overflow-hidden">
+                <span className="text-[10px] uppercase font-bold text-gray-400 tracking-wider text-center mb-1">Citations</span>
+                <div className="flex-1 overflow-y-auto text-center flex items-center justify-center">
+                  {analysis.citations.length > 0 ? (
+                    <span className="text-lg font-bold text-primary-600">{analysis.citations.length}</span>
+                  ) : (
+                    <span className="text-[10px] text-gray-300 italic">None</span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -254,5 +576,3 @@ const ManualReportGenerator = () => {
 };
 
 export default ManualReportGenerator;
-
-

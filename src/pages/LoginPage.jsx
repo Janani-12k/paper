@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
+import { useNavigate, Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const LoginPage = () => {
@@ -19,18 +19,19 @@ const LoginPage = () => {
     setError('');
     setLoading(true);
     try {
-      await login({ email, password });
+      await login(email, password);
       navigate('/');
     } catch (err) {
-      setError('Login failed. Please try again.');
+      console.error(err);
+      setError('Login failed: ' + err.message);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="max-w-md mx-auto">
-      <div className="card">
+    <div className="max-w-md mx-auto mt-10">
+      <div className="card bg-white p-6 rounded-lg shadow-md">
         <h1 className="text-2xl font-bold text-gray-900 mb-2">Sign in to PaperVista</h1>
         <p className="text-gray-600 mb-6">Access your research workspace and tools</p>
         {error && (
@@ -44,7 +45,7 @@ const LoginPage = () => {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="input-field"
+              className="input-field w-full p-2 border border-gray-300 rounded"
               placeholder="you@example.com"
             />
           </div>
@@ -55,21 +56,20 @@ const LoginPage = () => {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="input-field"
+              className="input-field w-full p-2 border border-gray-300 rounded"
               placeholder="••••••••"
             />
           </div>
-          <button type="submit" disabled={loading} className="w-full btn-primary disabled:opacity-50">
+          <button type="submit" disabled={loading} className="w-full btn-primary bg-primary-600 text-white p-2 rounded hover:bg-primary-700 disabled:opacity-50">
             {loading ? 'Signing in…' : 'Sign In'}
           </button>
         </form>
-        <p className="text-xs text-gray-500 mt-4">Demo only — any email and password will sign you in locally.</p>
+        <div className="mt-4 text-center text-sm">
+          Need an account? <Link to="/signup" className="text-primary-600 hover:underline">Sign Up</Link>
+        </div>
       </div>
     </div>
   );
 };
 
 export default LoginPage;
-
-
-

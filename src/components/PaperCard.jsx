@@ -180,11 +180,11 @@ const PaperCard = ({ paper, isSelected, onSelect }) => {
           </button>
           
           <Link
-            to={`/analysis/${paper.id}`}
+            to="/chat"
             className="flex items-center space-x-1 px-3 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
           >
             <Eye className="h-4 w-4" />
-            <span>Analyze</span>
+            <span>Chat</span>
           </Link>
         </div>
         
